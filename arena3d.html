@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>네온 아레나 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080d1b;color:#e5f2ff;font:16px system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:20px}h1{margin:0;color:#8ef5ff;letter-spacing:3px}p{color:#adbed4}header{display:flex;align-items:center;justify-content:space-between;gap:12px}.hud{display:flex;gap:24px;margin:16px 0}.side{flex:1}.bar{height:12px;background:#26314a;border-radius:10px;overflow:hidden}.fill{height:100%;background:#45e3f5;transition:width .15s}#enemy{background:#ff668e}.right{text-align:right}canvas{display:block;width:100%;border:1px solid #35425e;border-radius:14px;background:#111a32;touch-action:none}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button{padding:11px 16px;border:1px solid #395476;border-radius:9px;background:#192a43;color:white;font:inherit;touch-action:none;cursor:pointer}button:active{background:#315779}#msg{min-height:24px;color:#8ef5ff;margin-top:10px}small{color:#adbed4}
+</style>
+<main><header><h1>NEON ARENA 3D</h1><button id="reset">다시 시작</button></header>
+<div class="hud"><div class="side">P1 · 파랑 <span id="ph">100</span><div class="bar"><div id="player" class="fill"></div></div></div><div class="side right">P2 · 분홍 <span id="eh">100</span><div class="bar"><div id="enemy" class="fill"></div></div></div></div>
+<canvas id="game" width="1000" height="500"></canvas>
+<div id="msg" aria-live="polite">준비 완료</div>
+<div class="controls" style="color:#48e6f5"><strong>P1</strong> WASD 이동 · Space 점프 · C 앉기 · F 발사 · Q 방어 · R 유도 스킬</div>
+<div class="controls" style="color:#ff668e"><strong>P2</strong> 방향키 이동 · 휠 클릭 점프 · 휠 아래 앉기 · 왼쪽 발사 · 오른쪽 방어 · 휠 위 유도 스킬</div>
+<div class="controls"><span id="skill1">P1 스킬 준비</span><span> · </span><span id="skill2">P2 스킬 준비</span></div>
+<p><small>키보드와 마우스로 2인 대전합니다. 방어 직후 0.22초 안에 구체가 닿으면 반사합니다. 마우스는 게임 화면 위에서 사용하세요.</small></p></main>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),el=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));let p,e,shots,bursts,keys={},time,ended,last=0,acc=0,cam={x:0,z:0,zoom:1};
+const controls=[{l:'KeyA',r:'KeyD',f:'KeyW',b:'KeyS',jump:'Space',crouch:'KeyC',fire:'KeyF',guard:'KeyQ',skill:'KeyR'},{l:'ArrowLeft',r:'ArrowRight',f:'ArrowUp',b:'ArrowDown',jump:'Mouse1',crouch:'WheelDown',fire:'Mouse0',guard:'Mouse2',skill:'WheelUp'}];
+function actor(x,z){return {x,z,y:0,vy:0,hp:100,cool:0,crouch:false,crouchUntil:0,guardUntil:0,parryUntil:0,guardReady:0,skillReady:0}}
+function reset(){p=actor(-2.5,1);e=actor(2.5,-1);shots=[];bursts=[];keys={};time=0;ended=false;acc=0;cam={x:0,z:0,zoom:1};el('msg').textContent='2인 대전 준비 완료';hud()}
+function defend(a){if(ended||time<a.guardReady)return;a.parryUntil=time+.22;a.guardUntil=time+.6;a.guardReady=time+.9;el('msg').textContent=(a===p?'P1':'P2')+' 방어 · 반사 타이밍'}
+function homing(a,b){if(ended||time<a.skillReady)return;a.skillReady=time+10;let h=a.crouch?.55:1.05,dx=b.x-a.x,dy=b.y+(b.crouch?.55:1.05)-(a.y+h),dz=b.z-a.z,n=Math.hypot(dx,dy,dz)||1;
+shots.push({x:a.x,y:a.y+h,z:a.z,vx:dx/n*7,vy:dy/n*7,vz:dz/n*7,hostile:a===e,life:4,homing:true});el('msg').textContent=(a===p?'P1':'P2')+' · 유도 구체!'}
+function hud(){el('ph').textContent=p.hp;el('eh').textContent=e.hp;el('player').style.width=p.hp+'%';el('enemy').style.width=e.hp+'%';for(const [a,id,label] of [[p,'skill1','P1'],[e,'skill2','P2']]){let left=Math.max(0,a.skillReady-time);el(id).textContent=label+' 스킬 '+(left>0?left.toFixed(1)+'초':'준비')}}
+function shoot(a,b,hostile){if(ended||a.cool>0)return;a.cool=.42;let h=a.crouch?.55:1.05,dx=b.x-a.x,dy=b.y+(b.crouch?.55:1.05)-(a.y+h),dz=b.z-a.z,n=Math.hypot(dx,dy,dz)||1;
+shots.push({x:a.x,y:a.y+h,z:a.z,vx:dx/n*10,vy:dy/n*10,vz:dz/n*10,hostile,life:2.2})}
+function jump(a){if(a.y===0){a.vy=5.7;a.crouch=false}}
+function update(dt){if(ended)return;time+=dt;p.cool=Math.max(0,p.cool-dt);e.cool=Math.max(0,e.cool-dt);
+for(const [i,a,b] of [[0,p,e],[1,e,p]]){let k=controls[i],mx=(keys[k.r]?1:0)-(keys[k.l]?1:0),mz=(keys[k.b]?1:0)-(keys[k.f]?1:0),len=Math.hypot(mx,mz)||1;
+a.crouch=(i===1?time<a.crouchUntil:!!keys[k.crouch])&&a.y===0;let speed=a.crouch?1.2:3.4;
+a.x=clamp(a.x+mx/len*dt*speed,-5,5);a.z=clamp(a.z+mz/len*dt*speed,-3,3);
+if(keys[k.fire])shoot(a,b,i===1)}
+for(const a of [p,e]){if(a.y>0||a.vy>0){a.y+=a.vy*dt;a.vy-=12*dt;if(a.y<=0){a.y=0;a.vy=0}}}
+hud();
+for(const s of shots){if(s.homing){let target=s.hostile?p:e,dx=target.x-s.x,dy=target.y+(target.crouch?.55:1.05)-s.y,dz=target.z-s.z,n=Math.hypot(dx,dy,dz)||1,k=1-Math.exp(-5*dt),speed=Math.hypot(s.vx,s.vy,s.vz)||7;
+s.vx+=(dx/n*speed-s.vx)*k;s.vy+=(dy/n*speed-s.vy)*k;s.vz+=(dz/n*speed-s.vz)*k}
+let ox=s.x,oy=s.y,oz=s.z;s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;s.life-=dt;
+let b=s.hostile?p:e,by=b.y+(b.crouch?.55:1.05),vx=s.x-ox,vy=s.y-oy,vz=s.z-oz;
+let u=clamp(((b.x-ox)*vx+(by-oy)*vy+(b.z-oz)*vz)/(vx*vx+vy*vy+vz*vz||1),0,1);
+if(Math.hypot(ox+u*vx-b.x,oy+u*vy-by,oz+u*vz-b.z)<(b.crouch?.42:.52)){
+if(time<b.guardUntil){bursts.push({x:b.x,y:by,z:b.z,t:0,hostile:!s.hostile});if(time<b.parryUntil){let other=b===p?e:p,dx=other.x-b.x,dy=other.y+(other.crouch?.55:1.05)-by,dz=other.z-b.z,n=Math.hypot(dx,dy,dz)||1;s.hostile=b===e;s.vx=dx/n*13;s.vy=dy/n*13;s.vz=dz/n*13;s.life=2.2;s.x=b.x+dx/n*.65;s.y=by+dy/n*.65;s.z=b.z+dz/n*.65;el('msg').textContent=(b===p?'P1':'P2')+' · PERFECT 반사!'}else{s.life=0;el('msg').textContent=(b===p?'P1':'P2')+' 방어 성공'}continue}
+b.hp=Math.max(0,b.hp-10);s.life=0;bursts.push({x:b.x,y:by,z:b.z,t:0,hostile:s.hostile});el('msg').textContent=(b===p?'P1':'P2')+' 피격';hud();if(!b.hp){ended=true;el('msg').textContent=b===p?'P2 승리':'P1 승리';break}}}
+shots=shots.filter(s=>s.life>0&&s.y>0&&Math.abs(s.x)<9&&Math.abs(s.z)<8);bursts.forEach(b=>b.t+=dt);bursts=bursts.filter(b=>b.t<.45)}
+// An elevated, rotated perspective camera follows the player.
+const yaw=Math.PI/4,pitch=Math.PI/3,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+function project(x,y,z){let dx=x-cam.x,dz=z-cam.z,dy=y-.6,right=dx*cy-dz*sy,toward=dx*sy+dz*cy,depth=Math.max(4,15-toward*cp-dy*sp),scale=850/depth*cam.zoom;return [500+right*scale,255+(toward*sp-dy*cp)*scale,scale]}
+function line(a,b,color,w=1){let A=project(...a),B=project(...b);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.stroke()}
+function ball(x,y,z,r,color,glow=0){let [u,v,s]=project(x,y,z);ctx.save();ctx.shadowBlur=glow;ctx.shadowColor=color;let g=ctx.createRadialGradient(u-r*s*.28,v-r*s*.3,0,u,v,r*s);g.addColorStop(0,'#ffffff');g.addColorStop(.28,color);g.addColorStop(1,'#17213a');ctx.fillStyle=g;ctx.beginPath();ctx.arc(u,v,r*s,0,Math.PI*2);ctx.fill();ctx.restore()}
+function body(a,color){let h=a.crouch?.58:1;let [u,v,s]=project(a.x,0,a.z);ctx.fillStyle='#060b18aa';ctx.beginPath();ctx.ellipse(u,v,.42*s,.13*s,0,0,7);ctx.fill();
+line([a.x-.17,a.y+.15,a.z],[a.x-.13,a.y+.68*h,a.z],color,8);line([a.x+.17,a.y+.15,a.z],[a.x+.13,a.y+.68*h,a.z],color,8);
+ball(a.x,a.y+.94*h,a.z,.32,color,12);ball(a.x,a.y+1.43*h,a.z,.23,color,10)}
+function render(){let g=ctx.createLinearGradient(0,0,0,500);g.addColorStop(0,'#11162f');g.addColorStop(.47,'#263453');g.addColorStop(1,'#101c32');ctx.fillStyle=g;ctx.fillRect(0,0,1000,500);
+for(let i=0;i<60;i++){ctx.fillStyle='#91a7d366';ctx.fillRect((i*137+41)%1000,(i*71+13)%140,2,2)}
+for(let i=-7;i<=7;i++)line([i,0,-5],[i,0,5],'#304668');for(let j=-5;j<=5;j++)line([-7,0,j],[7,0,j],'#304668');
+for(const z of [-5,5])line([-7,0,z],[7,0,z],'#4a8298',2);
+let objects=[{z:p.x*sy+p.z*cy,draw:()=>body(p,'#48e6f5')},{z:e.x*sy+e.z*cy,draw:()=>body(e,'#ff668e')},...shots.map(s=>({z:s.x*sy+s.z*cy,draw:()=>{let color=s.homing?'#e9bbff':s.hostile?'#ff668e':'#48e6f5';line([s.x-s.vx*.035,s.y-s.vy*.035,s.z-s.vz*.035],[s.x,s.y,s.z],color,s.homing?5:3);ball(s.x,s.y,s.z,s.homing?.23:.12,color,s.homing?28:20);if(s.homing){let [u,v,k]=project(s.x,s.y,s.z);ctx.save();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(u,v,k*.32,0,Math.PI*2);ctx.stroke();ctx.restore()}}}))];
+objects.sort((a,b)=>a.z-b.z).forEach(o=>o.draw());
+for(const b of bursts){let [u,v,s]=project(b.x,b.y,b.z);ctx.save();ctx.globalAlpha=1-b.t/.45;ctx.strokeStyle=b.hostile?'#ff668e':'#48e6f5';ctx.lineWidth=3;ctx.beginPath();ctx.arc(u,v,(.1+b.t*1.6)*s,0,7);ctx.stroke();ctx.restore()}
+for(const [a,color] of [[p,'#48e6f5'],[e,'#ff668e']]){if(time>=a.guardUntil)continue;let [u,v,s]=project(a.x,a.y+(a.crouch?.55:1),a.z);ctx.save();ctx.strokeStyle=time<a.parryUntil?'#fff2a0':color;ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=22;ctx.lineWidth=4;ctx.beginPath();ctx.arc(u,v,s*.72,0,Math.PI*2);ctx.stroke();ctx.restore()}
+if(ended){ctx.fillStyle='#080d1ba0';ctx.fillRect(0,0,1000,500);ctx.fillStyle='white';ctx.font='bold 46px system-ui';ctx.textAlign='center';ctx.fillText(p.hp?'P1 승리':'P2 승리',500,250)}}
+function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;acc+=dt;while(acc>=1/120){update(1/120);acc-=1/120}let follow=1-Math.exp(-6*dt);cam.x+=((p.x+e.x)/2-cam.x)*follow;cam.z+=((p.z+e.z)/2-cam.z)*follow;let dist=Math.hypot(p.x-e.x,p.z-e.z);cam.zoom+=(Math.min(1.18,7/Math.max(1,dist))-cam.zoom)*follow;render();requestAnimationFrame(frame)}
+window.addEventListener('keydown',ev=>{let code=ev.code;if(code==='Enter'||code==='NumpadEnter')code='ShiftRight';if(!controls.some(k=>Object.values(k).includes(code)))return;ev.preventDefault();if(!ev.repeat){for(const [i,a,b] of [[0,p,e],[1,e,p]]){if(code===controls[i].jump&&!ended)jump(a);if(code===controls[i].guard)defend(a);if(code===controls[i].skill)homing(a,b)}}keys[code]=true});
+window.addEventListener('keyup',ev=>keys[ev.code]=false);window.addEventListener('blur',()=>keys={});
+canvas.addEventListener('mousedown',ev=>{if(ev.button>2)return;ev.preventDefault();let key='Mouse'+ev.button;keys[key]=true;if(ended)return;if(key===controls[1].jump)jump(e);if(key===controls[1].guard)defend(e)});
+canvas.addEventListener('wheel',ev=>{if(!ev.deltaY)return;ev.preventDefault();if(ended)return;if(ev.deltaY>0)e.crouchUntil=time+.5;else homing(e,p)},{passive:false});
+window.addEventListener('mouseup',ev=>keys['Mouse'+ev.button]=false);
+canvas.addEventListener('contextmenu',ev=>ev.preventDefault());
+canvas.addEventListener('auxclick',ev=>ev.preventDefault());
+el('reset').onclick=reset;reset();requestAnimationFrame(frame);
+</script></html>

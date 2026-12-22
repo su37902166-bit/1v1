@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>네온 아레나</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080e1d;color:#e5efff;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:22px}h1{margin:0;color:#a9faff;letter-spacing:3px}p{color:#a9bad2} .hud{display:flex;gap:20px;margin:18px 0}.fighter{flex:1}.bar{height:14px;background:#22304a;border-radius:12px;overflow:hidden}.fill{height:100%;transition:width .2s;background:#41e6f5}#enemyFill{background:#ff668e}canvas{width:100%;display:block;border:1px solid #30415d;border-radius:16px;touch-action:none;background:#10182b}.controls{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}button{background:#172740;border:1px solid #385373;border-radius:10px;color:white;padding:12px 18px;font:inherit;cursor:pointer;touch-action:manipulation}button:active{background:#28577a}#status{min-height:26px;color:#80e7f3;margin-top:12px}small{color:#9fb1c9}.right{text-align:right}
+</style>
+<main><h1>NEON ARENA</h1><p>1 VS 1 · 빛의 검 대전</p>
+<div class="hud"><div class="fighter">플레이어 <span id="hp">100</span><div class="bar"><div id="pFill" class="fill"></div></div></div><div class="fighter right">상대 <span id="ehp">100</span><div class="bar"><div id="enemyFill" class="fill"></div></div></div></div>
+<canvas id="arena" width="960" height="420"></canvas>
+<div id="status" aria-live="polite">시작! 상대의 빛 표식을 선택하세요.</div>
+<div class="controls"><button id="left">← 이동</button><button id="right">이동 →</button><button id="guard">방어 (G)</button><button id="restart">다시 시작</button></div>
+<p><small>상대 캐릭터의 빛 표식을 클릭하거나 터치하면 공격합니다. A / D 이동, 1·2·3 표식 공격, G 방어. 표식이 꺼지면 해당 능력이 잠시 멈춥니다.</small></p></main>
+<script>
+const c=document.getElementById('arena'),x=c.getContext('2d'),$=id=>document.getElementById(id);
+let p,e,fx,last=0,now=0,next=0,guard=0,end=false,keys={},offset=0;
+const zones=[{name:'상단',y:-96},{name:'중앙',y:-42},{name:'하단',y:18}];
+function reset(){p={hp:100,off:[0,0,0]};e={hp:100,off:[0,0,0]};fx=[];now=0;next=900;guard=0;swing=-500;end=false;offset=0;keys={};$('status').textContent='시작! 상대의 빛 표식을 선택하세요.';hud()}
+function hud(){for(const [a,id,bar] of [[p,'hp','pFill'],[e,'ehp','enemyFill']]){$(id).textContent=a.hp;$(bar).style.width=a.hp+'%'}}
+function hit(target,z,enemy){let blocked=enemy&&now<guard;let damage=blocked?2:12;target.hp=Math.max(0,target.hp-damage);if(!blocked)target.off[z]=now+2600;fx.push({t:now,enemy,z,blocked});$('status').textContent=blocked?'방어 성공!':(enemy?'피격 · ':'명중 · ')+zones[z].name+' 표식 비활성화';hud();if(!target.hp){end=true;$('status').textContent=enemy?'패배! 다시 시작할 수 있습니다.':'승리! 다시 시작할 수 있습니다.'}}
+let swing=0;
+function attack(z){if(end||now-swing<430)return;if(p.off[1]>now){$('status').textContent='중앙 능력 회복 중';return}if(e.off[z]>now){$('status').textContent='표식 회복 중';return}swing=now;hit(e,z,false)}
+function block(){if(!end&&p.off[0]<=now){guard=now+650;$('status').textContent='방어 중'}}
+function fighter(cx,base,color,obj,flip){x.save();x.translate(cx,base);x.scale(flip,1);x.lineCap='round';x.shadowColor=color;x.shadowBlur=15;x.strokeStyle=color;x.lineWidth=9;
+x.beginPath();x.arc(0,-103,20,0,Math.PI*2);x.stroke();
+for(const pts of [[[0,-80],[0,-23]],[[-2,-69],[-29,-40],[-38,-23]],[[2,-67],[33,-52],[48,-66]],[[0,-23],[-23,17],[-31,39]],[[0,-23],[24,12],[33,39]]]){x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.stroke()}
+x.save();x.translate(48,-66);let active=(flip===1?now-swing:now-(next-1300));let angle=active<350?-1.3+active/350*2.2:-.7;x.rotate(angle);x.strokeStyle='#fff';x.lineWidth=7;x.beginPath();x.moveTo(0,0);x.lineTo(0,-88);x.stroke();x.restore();x.restore();
+let sx=cx+(flip===1?-62:62);zones.forEach((z,i)=>{x.save();x.fillStyle=obj.off[i]>now?'#364157':color;x.beginPath();x.arc(sx,base+z.y,9,0,7);x.fill();if(obj.off[i]>now){x.fillStyle='#cbd5e1';x.font='12px system-ui';x.textAlign='center';x.fillText(Math.ceil((obj.off[i]-now)/1000),sx,base+z.y+4)}x.restore()});
+}
+function frame(t){let dt=last?Math.min(40,t-last):0;last=t;if(!end){now+=dt;if(p.off[2]<=now)offset=Math.max(-100,Math.min(100,offset+((keys.d?1:0)-(keys.a?1:0))*dt*.14));if(now>=next){let available=e.off[1]<=now;if(available)hit(p,Math.floor(Math.random()*3),true);next=now+1400+Math.random()*850}}
+x.clearRect(0,0,960,420);let g=x.createLinearGradient(0,0,0,420);g.addColorStop(0,'#11152e');g.addColorStop(1,'#172c42');x.fillStyle=g;x.fillRect(0,0,960,420);
+x.strokeStyle='#29415a';x.lineWidth=1;for(let i=0;i<960;i+=48){x.beginPath();x.moveTo(480+(i-480)*.45,280);x.lineTo(i,420);x.stroke()}for(let y=285;y<420;y+=22){x.beginPath();x.moveTo(0,y);x.lineTo(960,y);x.stroke()}
+fighter(240+offset,310,'#48e6f5',p,1);fighter(720,310,'#ff668e',e,-1);
+if(now<guard){x.strokeStyle='#8ffaff';x.lineWidth=3;x.beginPath();x.arc(240+offset,265,77,0,7);x.stroke()}
+fx=fx.filter(f=>now-f.t<440);for(const f of fx){let a=(now-f.t)/440;let cx=f.enemy?240+offset:720,cy=310+zones[f.z].y;x.save();x.globalAlpha=1-a;x.strokeStyle=f.enemy?'#ff82ac':'#78faff';x.lineWidth=7*(1-a)+1;x.shadowBlur=18;x.shadowColor=x.strokeStyle;x.beginPath();x.arc(cx,cy,12+42*a,-1.9,2.4);x.stroke();x.fillStyle='#fff';x.font='bold 18px system-ui';x.textAlign='center';x.fillText(f.blocked?'BLOCK':'HIT',cx,cy-25-20*a);x.restore()}
+if(end){x.fillStyle='#080e1dbb';x.fillRect(0,0,960,420);x.fillStyle='#fff';x.font='bold 44px system-ui';x.textAlign='center';x.fillText(p.hp?'승리':'패배',480,200)}
+requestAnimationFrame(frame)}
+function pointer(ev){let r=c.getBoundingClientRect(),px=(ev.clientX-r.left)*960/r.width,py=(ev.clientY-r.top)*420/r.height;if(px<490)return;let z=zones.reduce((best,q,i)=>Math.abs(310+q.y-py)<Math.abs(310+zones[best].y-py)?i:best,0);attack(z)}
+c.addEventListener('pointerdown',pointer);window.addEventListener('keydown',ev=>{let k=ev.key.toLowerCase();keys[k]=true;if(ev.repeat)return;if(k==='g')block();if(['1','2','3'].includes(k))attack(Number(k)-1)});window.addEventListener('keyup',ev=>keys[ev.key.toLowerCase()]=false);window.addEventListener('blur',()=>keys={});
+$('guard').onclick=block;$('restart').onclick=reset;for(const [id,k] of [['left','a'],['right','d']]){let b=$(id);b.onpointerdown=ev=>{b.setPointerCapture(ev.pointerId);keys[k]=true};b.onpointerup=b.onpointercancel=()=>keys[k]=false}
+reset();requestAnimationFrame(frame);
+</script></html>
